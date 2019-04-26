@@ -1,0 +1,732 @@
+#+TITLE: Record of data processing for input datasets from literature
+* Objective
+For each method that we are using, read the paper to see how the method is 
+evaluated, download the dataset if available, and process it so it can
+be used in our pipeline
+* IN-PROGRESS GRNVBEM
+Citation: cite:2017_Bioinfo_Sanchez-Castillo_Bayesian_Framework
+Original data source: Resolution of cell fate decisions revealed by single-cell gene expression analysis from zygote to blastocyst, 2010, Developmental Cell, PubMed: 20412781
+Github link: https://github.com/mscastillo/GRNVBEM
+- This paper uses two data sources
+  1. mESC 
+  2. zHSC
+
+#+begin_src ipython :exports both :session grnvbem
+import pandas as pd
+import numpy as np
+import os
+HOME = os.path.expanduser('~')
+repopath = HOME + '/Documents/Software/GRNVBEM/'
+#+end_src
+
+#+RESULTS:
+** mESC
+Examine the mESC dataset
+#+begin_src ipython :exports both :session grnvbem :results output
+mESC_expression = 'mESC/mESC.csv'
+mESC_groundtruth = 'mESC/mESC__AR1MA1_GRN_inference.txt'
+mESCExpDF = pd.read_csv(repopath + mESC_expression,index_col=0)
+print(mESCExpDF.head())
+#+end_src
+
+#+RESULTS:
+: C1_1   C1_2   C1_3   C1_4   ...     C64_7.6  C64_7.7  C64_7.8  C64_7.9
+: GENES                                ...                                       
+: Ahcy    1.985  2.280  2.135  2.225   ...       1.085    0.605    0.080    0.285
+: Aqp3   -3.865 -8.400 -7.095 -8.425   ...      -6.945   -6.965   -0.790   -0.225
+: Atp12a -1.995 -2.420 -2.935 -2.445   ...      -0.965   -0.985   -1.060   -1.045
+: Bmp4   -0.770 -1.195 -1.710 -1.220   ...       0.260    0.240   10.095    0.180
+: Cdx2    0.040 -2.535 -2.490 -2.410   ...      -5.650   -5.670   -2.395   -5.730
+: 
+: [5 rows x 281 columns]
+
+This data is differential gene expression, and it is unclear how to use this data right now
+** zHSC
+#+begin_src ipython :exports both :session grnvbem :results output
+zHSC_expression = 'zebrafish/data.expression.csv'
+zHSC_groundtruth_1 = 'zebrafish/GRN_44.txt'
+zHSC_groundtruth_1 = 'zebrafish/GRN_10415.txt'
+zHSCExpDF = pd.read_csv(repopath + zHSC_expression,index_col=0)
+print(zHSCExpDF.head())
+#+end_src
+
+#+RESULTS:
+: DIM_2_C11  HIGH_2_F1    ...     DIM_1_D5  DIM_1_B6
+: GENE                                        ...                       
+: ENSDARG00000018687  -2.265326   0.603562    ...    -0.221836 -0.342672
+: ENSDARG00000053666  -0.669160  -0.669160    ...    -0.669160 -0.027949
+: ENSDARG00000077304  -0.028581  -0.028581    ...    -0.028581 -0.028581
+: ENSDARG00000059327  -0.143837  -0.143837    ...    -0.143837 -0.143837
+: ENSDARG00000009094  -0.059646  -0.059646    ...    -0.059646 -0.059646
+: 
+: [5 rows x 360 columns]
+
+The gene column has ENSEMBLE ids. To convert it to gene names, first get the ids
+#+begin_src bash :dir ~/Documents/Software/GRNVBEM/zebrafish
+cut -f1 -d',' data.expression.csv > ensemble-ids
+#+end_src
+
+Used uniprot to convert to gene ids, downloaded the table, then cut the ensemble ids
+and gene names, stored in [[file:~/Documents/Software/GRNVBEM/zebrafish/mapper][file:~/Documents/Software/GRNVBEM/zebrafish/mapper]]
+
+The expression data is again in the form of differential expression, and 
+it is unclear how to convert it to expression values.
+
+* DONE SCINGE
+  CLOSED: [2019-04-25 Thu 22:44]
+#+begin_src ipython :exports both :session mesret
+import pandas as pd
+import numpy as np
+import os
+HOME = os.path.expanduser('~')
+repopath = HOME + '/Documents/Software/SCINGE/'
+#+end_src
+
+#+RESULTS:
+
+This repository has matlab .mat data files. Load these
+using scipy
+** COMMENT mES-retinoic
+#+begin_src ipython :exports both :session mesret :results output
+import matplotlib.pyplot as plt
+import scipy.io as sio
+genepath = 'data2/gene_list.mat'
+expressionpath = 'data2/X_DiffGenesAllCells.mat'
+#+end_src
+
+#+RESULTS:
+
+Read gene file
+#+begin_src ipython :exports both :session mesret :results output
+genesListMAT = sio.loadmat(repopath + genepath)
+geneList = genesListMAT['gene_list'].flatten()
+geneList = [list(a)[0] for a in geneList]
+print(len(geneList))
+#+end_src
+#+RESULTS:
+: 626
+
+Read expression file
+#+begin_src ipython :exports both :session mesret :results output
+expMAT = sio.loadmat(repopath + expressionpath)
+tf = expMAT['tf']
+X  = expMAT['X']
+#+end_src
+
+Construct expression matrix for genes
+#+begin_src ipython :exports both :session mesret :results output
+  tfs = [list(o)[0][0] for o in tf]
+  cellIDs = ['E_'+str(i) for i in range(len(X[0,0][0]))]
+  expDF = pd.DataFrame(index=pd.Index(tfs),columns=cellIDs)
+#+end_src
+
+#+begin_src ipython :exports both :session mesret :results output
+  print(len(expDF.index))
+  print(len(expDF.columns))
+#+end_src
+
+
+: 626
+: 1886
+Generating the reference network is not straightforward.
+The paper mentions that the ground truth is derived from the 
+ESCAPEdb resource. We downloaded the CHIP-seq/chip dataset from ESCAPE.
+Instead of looking at all 600 genes, we selected the genes mentioned in SCINGE
+| Suz12  | 
+| Klf4   | 
+| Tcf3   | 
+| Sox2   | 
+| Esrrb  | 
+| Nanog  | 
+| Tbx3   | 
+| Zfp42  | 
+| Ezh2   | 
+| Mybl2  | 
+| Dppa5a | 
+| Tuba1a | 
+In order to generate the refernce network, the chip dataset was 
+searched for pairwise interactions
+#+begin_src ipython :exports both :session mesret :results output
+  tfset = [
+      'Klf4',
+      'Tcf3',
+      'Sox2',
+      'Esrrb',
+      'Nanog','Suz12',
+      'Tbx3',
+      'Zfp42',
+      'Ezh2',
+      'Mybl2',
+      'Dppa5a',
+      'Tuba1a']
+  tfset = [t.upper() for t in tfset]
+  chipDF = pd.read_csv('/data/amogh-jalihal/ESCAPEdb/chip_x.txt',sep='\t',index_col=False)
+  refInteractions = {}
+  numinteractions = 0
+
+  for regulator in tfset:
+      for target in tfset:
+          if chipDF[(chipDF['sourceName']== regulator) & (chipDF['targetName']== target)].shape[0] > 0:
+              refInteractions[numinteractions] = {'Gene1':regulator,'Gene2':target,'Type':'+'}
+              numinteractions += 1
+
+
+#+end_src
+
+#+RESULTS:
+
+#+begin_src ipython :exports both :session mesret :results output
+  refDF = pd.DataFrame(refInteractions)
+  refDF = refDF.T
+  print(refDF)
+  refDF.to_csv('inputs/datasets/mouse/mES-retinoic/refNetwork.csv',index=False)
+#+end_src
+
+#+RESULTS:
+#+begin_example
+Gene1   Gene2 Type
+0    KLF4    KLF4    +
+1    KLF4    TCF3    +
+2    KLF4    SOX2    +
+3    KLF4   NANOG    +
+4    KLF4   SUZ12    +
+5    KLF4    TBX3    +
+6    KLF4   ZFP42    +
+7    KLF4   MYBL2    +
+8    KLF4  TUBA1A    +
+9    TCF3    TCF3    +
+10   TCF3    SOX2    +
+11   TCF3   NANOG    +
+12   TCF3    TBX3    +
+13   TCF3   ZFP42    +
+14   TCF3    EZH2    +
+15   TCF3   MYBL2    +
+16   TCF3  TUBA1A    +
+17   SOX2    TCF3    +
+18   SOX2    SOX2    +
+19   SOX2   NANOG    +
+20   SOX2    TBX3    +
+21   SOX2   ZFP42    +
+22   SOX2    EZH2    +
+23   SOX2   MYBL2    +
+24  ESRRB    KLF4    +
+25  ESRRB    TCF3    +
+26  ESRRB    SOX2    +
+27  ESRRB   ESRRB    +
+28  ESRRB   NANOG    +
+29  ESRRB   SUZ12    +
+30  ESRRB    TBX3    +
+31  ESRRB   MYBL2    +
+32  ESRRB  DPPA5A    +
+33  ESRRB  TUBA1A    +
+34  NANOG    KLF4    +
+35  NANOG    TCF3    +
+36  NANOG    SOX2    +
+37  NANOG   ESRRB    +
+38  NANOG   NANOG    +
+39  NANOG   SUZ12    +
+40  NANOG    TBX3    +
+41  NANOG   ZFP42    +
+42  NANOG    EZH2    +
+43  NANOG   MYBL2    +
+44  NANOG  TUBA1A    +
+45  SUZ12    TCF3    +
+46  SUZ12   ESRRB    +
+47  SUZ12    TBX3    +
+48   TBX3    KLF4    +
+49   TBX3   ZFP42    +
+50   TBX3    EZH2    +
+51   TBX3   MYBL2    +
+52   EZH2   ESRRB    +
+53   EZH2    TBX3    +
+#+end_example
+
+Write to file
+#+begin_src ipython :exports both :session mesret :results output
+  for i,ind in enumerate(list(expDF.index)):
+      expDF.loc[ind] = X[0,i][0]
+  allTFs = list(expDF.index)
+  allTFs = [t.replace('\n','').upper() for t in allTFs]
+  expDF.reindex(index=pd.Index(allTFs))
+  print(expDF.index)
+  print(tfset)
+  tfset = [t.replace('\n','') for t in tfset]
+  expDF = expDF.loc[tfset]
+  expDF.to_csv('inputs/datasets/mouse/mES-retinoic/ExpressionData.csv',sep=',')
+#+end_src
+
+#+RESULTS:
+: Index([u'0610010B08RIK', u'1500012F01RIK', u'1700030L20RIK', u'2310039L15RIK',
+:        u'2410006H16RIK', u'2500004C02RIK', u'2610305D13RIK', u'2810417H13RIK',
+:        u'4930470H14RIK', u'5730507C01RIK',
+:        ...
+:        u'ZFP781', u'ZFP931', u'ZFP935', u'ZFP936', u'ZFP960', u'ZFP97',
+:        u'ZMIZ1', u'ZMYM2', u'ZMYND11', u'ZNF41-PS'],
+:       dtype='object', length=626)
+: ['KLF4', 'TCF3', 'SOX2', 'ESRRB', 'NANOG', 'SUZ12', 'TBX3', 'ZFP42', 'EZH2', 'MYBL2', 'DPPA5A', 'TUBA1A']
+
+Now construct the PseudoTime table
+- We bin the pseudotime into 20 intervals and assign the 
+  middle of each bin as the time for each cell
+#+begin_src ipython :exports both :session mesret :results output
+  # bin the pseudotime values to get 'time'
+  ptimes = X[0,0][1]
+  bins = 20
+  minp = min(ptimes)
+  maxp = max(ptimes) + 1
+  binsize = (maxp-minp)/bins
+  binmapper = {i:[minp+i*binsize, minp+i*binsize + binsize] for i in range(bins)}
+  print(binmapper)
+  times = []
+  for p in ptimes:
+      for i in range(bins):
+          if p >= binmapper[i][0] and p < binmapper[i][1]:
+              times.append(int(np.ceil((binmapper[i][0] + binmapper[i][1])/2.)))
+  print(len(times))
+  PseudoTimeDF = pd.DataFrame(columns=['Cell ID','PseudoTime','Time'])
+  PseudoTimeDF.loc[:,'Cell ID'] = cellIDs
+  PseudoTimeDF.loc[:,'PseudoTime'] = ptimes
+  PseudoTimeDF.loc[:,'Time'] = times
+  print(PseudoTimeDF.head())
+  PseudoTimeDF.to_csv('inputs/datasets/mouse/mES-retinoic/PseudoTime.csv',sep=',',index=False)
+#+end_src
+
+#+RESULTS:
+: {0: [0.0, 1.219538991032005], 1: [1.219538991032005, 2.43907798206401], 2: [2.43907798206401, 3.6586169730960147], 3: [3.6586169730960147, 4.87815596412802], 4: [4.87815596412802, 6.097694955160025], 5: [6.097694955160025, 7.3172339461920295], 6: [7.3172339461920295, 8.536772937224034], 7: [8.536772937224034, 9.75631192825604], 8: [9.75631192825604, 10.975850919288044], 9: [10.975850919288044, 12.19538991032005], 10: [12.19538991032005, 13.414928901352054], 11: [13.414928901352054, 14.634467892384059], 12: [14.634467892384059, 15.854006883416064], 13: [15.854006883416064, 17.07354587444807], 14: [17.07354587444807, 18.293084865480076], 15: [18.293084865480076, 19.51262385651208], 16: [19.51262385651208, 20.732162847544082], 17: [20.732162847544082, 21.951701838576085], 18: [21.95170183857609, 23.171240829608095], 19: [23.171240829608095, 24.3907798206401]}
+: 1886
+:   Cell ID  PseudoTime  Time
+: 0     E_0    0.000000     1
+: 1     E_1    0.001834     1
+: 2     E_2    0.001936     1
+: 3     E_3    0.035910     1
+: 4     E_4    0.064550     1
+* DONE SCODE
+  CLOSED: [2019-04-25 Thu 20:15]
+#+begin_src ipython :exports both :session scode
+import pandas as pd
+import numpy as np
+import os
+HOME = os.path.expanduser('~')
+repopath = HOME + '/Documents/Software/SCODE/'
+#+end_src
+
+#+RESULTS:
+** DONE mEF - Treutlein, 2016
+   CLOSED: [2019-04-25 Thu 15:21]
+dataset: [[file:~/Documents/Software/SCODE/data2][file:~/Documents/Software/SCODE/data2]]
+Notes:
+- The experiments/timepoints are in time.txt, tf names are in tf.txt
+- Though the paper mentions 100 TFs, the TF-TF reference file has fewer
+  - Use the unique TFs only
+
+How many unique experiments?
+#+begin_src sh :dir ~/Documents/Software/SCODE/data2
+cut -f1 time.txt | sort -n| uniq 
+#+end_src
+
+#+RESULTS:
+| d22_failedReprog |
+| d2_induced       |
+| d2_intermediate  |
+| d5_earlyiN       |
+| d5_earlyMyocyte  |
+| d5_failedReprog  |
+| d5_intermediate  |
+| Fibroblast       |
+| MEF              |
+| Myocyte          |
+
+How many unique times?
+#+begin_src sh :dir ~/Documents/Software/SCODE/data2
+cut -f3 time.txt | sort -n| uniq 
+#+end_src
+
+#+RESULTS:
+|  0 |
+|  2 |
+|  5 |
+| 20 |
+| 22 |
+
+#+begin_src ipython :exports both :session scode :results output
+mEF_expression = 'data2/data.txt'
+row_names = 'data2/tf.txt'
+col_names = 'data2/time.txt'
+mEF_groundtruth = 'data2/reference_TFTF_network.txt'
+rowDF = pd.read_csv(repopath + row_names,sep='\t', header=None,index_col=False)
+rows = rowDF.values.flatten()
+colDF = pd.read_csv(repopath + col_names,sep='\t', header=None,index_col=False)
+colDF.columns = ['experiment','ptime','etime']
+#+end_src
+
+#+RESULTS:
+
+Construct unique cell ids
+#+begin_src ipython :exports both :session scode :results output
+  # Generate unique cell IDs from colDF
+  cellIDs = []
+  unique_experiments = set(colDF['experiment'].values)
+  print(unique_experiments)
+  expmapper = {e:{'name':'E' + str(i),'c':0} for i,e in enumerate(unique_experiments)}
+  for i,row in colDF.iterrows():
+      cellIDs.append(expmapper[row['experiment']]['name'] + '_' +str(row['etime']) +'_' + str(expmapper[row['experiment']]['c']) )
+      expmapper[row['experiment']]['c'] += 1
+
+  print(len(set(cellIDs)))
+    
+#+end_src
+
+#+RESULTS:
+: set(['d22_failedReprog', 'MEF', 'd5_earlyMyocyte', 'd5_intermediate', 'd2_induced', 'd2_intermediate', 'Fibroblast', 'd5_failedReprog', 'd5_earlyiN', 'Myocyte'])
+: 373
+
+Read expression data, assign correct row and column names
+#+begin_src ipython :exports both :session scode :results output
+mEFExpDF = pd.read_csv(repopath + mEF_expression, sep='\t',header=None,index_col=False)
+mEFExpDF.index = pd.Index(rows)
+mEFExpDF.columns = cellIDs
+print(mEFExpDF.head())
+#+end_src
+
+#+RESULTS:
+: E4_2_0    E4_2_1    E4_2_2    ...     E9_22_87  E9_22_88  E0_22_14
+: Hmga2  0.00000  0.000000  0.000000    ...     0.000000  0.000000  0.000000
+: Ascl1  5.84203  6.668025  5.815262    ...     5.126530  2.665312  0.000000
+: Fos    0.00000  5.995081  0.000000    ...     8.382716  7.550847  9.258500
+: Atf3   0.00000  0.000000  0.000000    ...     5.085701  1.831800  6.567278
+: Hmga1  0.00000  0.000000  3.552039    ...     0.000000  0.000000  0.000000
+: 
+: [5 rows x 373 columns]
+
+Next, get the TFs of interest from the reference network
+#+begin_src ipython :exports both :session scode :results output
+  refDF = pd.read_csv(repopath + mEF_groundtruth, sep='\t',header=None,index_col=False)
+  # I am treating the last two columns as unknown
+  # weights
+  refDF.columns = ['Target','Regulator','w1','w2']
+  TFs = list(set(refDF[['Target','Regulator']].values.flatten()))
+  print(len(TFs))
+#+end_src
+
+#+RESULTS:
+: 40
+Now select the rows in mEFExpDF with these TFs
+#+begin_src ipython :exports both :session scode :results output
+  allTFs = list(mEFExpDF.index)
+  allTFs = [t.replace('\n','').upper() for t in allTFs]
+  mEFExpDF.index = pd.Index(allTFs)
+  dropTFs = [t.upper() for t in allTFs if t.upper() not in TFs]
+  print(dropTFs)
+  print(allTFs)
+  print(TFs)
+  print(len(dropTFs))
+  print(mEFExpDF.shape)
+  newExpDF = mEFExpDF.drop(dropTFs, axis = 'rows')
+  print(newExpDF.shape)
+#+end_src
+
+#+RESULTS:
+: ['HMGA1', 'ENO1', 'HES6', 'ZFP36L2', 'ZFP57', 'LYAR', 'NCOA1', 'LRRFIP1', 'KLF6', 'ID2', 'ZFP207', 'BOLA2', 'SMARCB1', 'PHB', 'AEBP1', 'PHF5A', 'NFKBIA', 'SNAI2', 'TSC22D3', 'RORC', 'TET2', 'EZH2', 'TCF19', 'SSRP1', 'ZMAT5', 'ZFP260', 'PHB2', 'SCX', 'BOLA3', 'ZBTB20', 'CSDA', 'FOXP2', 'MATR3', 'FUBP1', 'TSC22D1', 'ATOH8', 'CREB3', 'NONO', 'NOC4L', 'TAX1BP3', 'CENPT', 'MAF1', 'SFPQ', 'ZFP317', 'NR1D1', 'GATAD1', 'DNAJC2', 'FOXS1', 'KDM5B', 'PCBP1', 'KHSRP', 'CREB3L1', 'PCBP2', 'MIER1', 'MKX', 'DNMT3A', 'RUNX1T1', 'KLF10', 'ZEB2', 'ZFHX4']
+: ['HMGA2', 'ASCL1', 'FOS', 'ATF3', 'HMGA1', 'ENO1', 'HES6', 'TRP53', 'EGR1', 'ZFP36L2', 'SOX11', 'ZFP57', 'LYAR', 'NCOA1', 'ETS1', 'ZFP238', 'PRRX1', 'LRRFIP1', 'KLF6', 'EBF1', 'FOSL1', 'TFDP1', 'ID2', 'ZFP207', 'BOLA2', 'SMARCB1', 'PHB', 'JUN', 'AEBP1', 'PHF5A', 'PLAGL1', 'NFKBIA', 'SNAI2', 'TSC22D3', 'TGIF1', 'FOSB', 'RORC', 'MAF', 'TET2', 'EZH2', 'DDIT3', 'HBP1', 'MYC', 'TCF19', 'NFIC', 'SSRP1', 'ZMAT5', 'SOX9', 'ZFP260', 'STAT6', 'PHB2', 'SCX', 'BOLA3', 'ATF4', 'ZBTB20', 'CSDA', 'TCF12', 'FOXP2', 'TCF4', 'MATR3', 'FUBP1', 'TSC22D1', 'ATOH8', 'MEF2A', 'CREB3', 'NONO', 'NOC4L', 'TAX1BP3', 'CENPT', 'MAF1', 'SP1', 'STAT1', 'SFPQ', 'ZFP317', 'NR1D1', 'FOSL2', 'GATAD1', 'DNAJC2', 'FOXS1', 'MEF2C', 'KDM5B', 'NFE2L1', 'PCBP1', 'IRF9', 'KHSRP', 'NFYB', 'NFIA', 'CREB3L1', 'PCBP2', 'MIER1', 'KLF4', 'RELA', 'MKX', 'JUNB', 'NR2F2', 'DNMT3A', 'RUNX1T1', 'KLF10', 'ZEB2', 'ZFHX4']
+: ['ASCL1', 'FOSB', 'JUNB', 'NFYB', 'SOX9', 'ZFP238', 'ETS1', 'STAT6', 'STAT1', 'SOX11', 'NFE2L1', 'EGR1', 'JUN', 'NR2F2', 'TFDP1', 'KLF4', 'FOSL1', 'FOSL2', 'MYC', 'TCF4', 'DDIT3', 'FOS', 'SP1', 'TCF12', 'HMGA2', 'EBF1', 'RELA', 'NFIC', 'NFIA', 'IRF9', 'HBP1', 'MEF2C', 'MEF2A', 'TGIF1', 'MAF', 'PRRX1', 'ATF4', 'PLAGL1', 'TRP53', 'ATF3']
+: 60
+: (100, 373)
+: (40, 373)
+
+
+Start writing to file
+
+1. ExpressionData.csv
+#+begin_src ipython :exports both :session scode :results output
+  newExpDF.to_csv('inputs/datasets/mouse/mEF/ExpressionData.csv',sep=',')
+#+end_src
+
+#+RESULTS:
+
+2. PseudoTime.csv
+#+begin_src ipython :exports both :session scode :results output
+PseudoTimeDF = pd.DataFrame()
+PseudoTimeDF.loc[:,'Cell ID'] = cellIDs
+PseudoTimeDF.loc[:,'PseudoTime'] = colDF['ptime']
+PseudoTimeDF.loc[:,'Time'] = colDF['etime']
+
+PseudoTimeDF.to_csv('inputs/datasets/mouse/mEF/PseudoTime.csv',sep=',',index=False)
+#+end_src
+
+#+RESULTS:
+
+3. refNetwork.csv
+#+begin_src ipython :exports both :session scode :results output
+refNetDF = pd.DataFrame()
+refNetDF.loc[:,'Gene1'] = refDF['Regulator']
+refNetDF.loc[:,'Gene2'] = refDF['Target']
+refNetDF.loc[:,'Type'] = ['+' for _ in range(len(refDF['Target']))]
+
+refNetDF.to_csv('inputs/datasets/mouse/mEF/refNetwork.csv',sep=',',index=False)
+#+end_src
+
+#+RESULTS:
+
+** DONE hESC - Chu, 2016
+   CLOSED: [2019-04-25 Thu 15:47]
+dataset: [[file:~/Documents/Software/SCODE/data3][file:~/Documents/Software/SCODE/data3]]
+#+begin_src ipython :exports both :session scode :results output
+hESC_expression = 'data3/data.txt'
+row_names = 'data3/tf.txt'
+col_names = 'data3/time.txt'
+hESC_groundtruth = 'data3/reference_TFTF_network.txt'
+rowDF = pd.read_csv(repopath + row_names,sep='\t', header=None,index_col=False)
+rows = rowDF.values.flatten()
+colDF = pd.read_csv(repopath + col_names,sep='\t', header=None,index_col=False)
+colDF.columns = ['etime','ptime']
+#+end_src
+
+#+RESULTS:
+
+Construct unique cell ids
+#+begin_src ipython :exports both :session scode :results output
+  # Generate unique cell IDs from colDF
+  cellIDs = []
+  unique_experiments = set(colDF['etime'].values)
+  print(unique_experiments)
+  expmapper = {e:{'name':'E' + str(i),'c':0} for i,e in enumerate(unique_experiments)}
+  for i,row in colDF.iterrows():
+      cellIDs.append(expmapper[row['etime']]['name'] + '_' +str(int(row['etime'])) +'_' + str(expmapper[row['etime']]['c']) )
+      expmapper[row['etime']]['c'] += 1
+
+  print(len(set(cellIDs)))
+
+#+end_src
+
+#+RESULTS:
+: set([0, 96, 36, 72, 12, 24])
+: 758
+Read expression data, assign correct row and column names
+#+begin_src ipython :exports both :session scode :results output
+hESCExpDF = pd.read_csv(repopath + hESC_expression, sep='\t',header=None,index_col=False)
+hESCExpDF.index = pd.Index(rows)
+hESCExpDF.columns = cellIDs
+print(hESCExpDF.head())
+#+end_src
+
+#+RESULTS:
+: E0_0_0    E0_0_1    E0_0_2    ...      E1_96_185  E1_96_186  E1_96_187
+: GATA6  0.000000  0.000000  0.000000    ...       0.000000   4.595120   4.499810
+: NANOG  5.995681  6.140919  5.989337    ...       0.000000   0.797507   0.000000
+: T      0.000000  0.000000  0.000000    ...       0.000000   0.000000   0.000000
+: EOMES  0.000000  0.000000  0.000000    ...       5.099866   4.382027   6.622643
+: ID2    3.178054  2.639057  4.477337    ...       0.000000   0.000000   0.000000
+: 
+: [5 rows x 758 columns]
+
+Next, get the TFs of interest from the reference network
+#+begin_src ipython :exports both :session scode :results output
+  refDF = pd.read_csv(repopath + hESC_groundtruth, sep='\t',header=None,index_col=False)
+  refDF.columns = ['Target','Regulator','w1','w2']
+  TFs = list(set(refDF[['Target','Regulator']].values.flatten()))
+  print(len(TFs))
+#+end_src
+
+#+RESULTS:
+: 49
+
+Now select the rows in mEFExpDF with these TFs
+#+begin_src ipython :exports both :session scode :results output
+  allTFs = list(hESCExpDF.index)
+  allTFs = [t.replace('\n','').upper() for t in allTFs]
+  hESCExpDF.index = pd.Index(allTFs)
+  dropTFs = [t.upper() for t in allTFs if t.upper() not in TFs]
+  print(dropTFs)
+  print(allTFs)
+  print(TFs)
+  print(len(dropTFs))
+  print(hESCExpDF.shape)
+  newExpDF = hESCExpDF.drop(dropTFs, axis = 'rows')
+  print(newExpDF.shape)
+#+end_src
+
+#+RESULTS:
+: ['ID2', 'ID1', 'ZNF516', 'TBX3', 'KLF8', 'GRHL2', 'ZNF521', 'ZEB2', 'BNC2', 'KAT7', 'ID4', 'ZNF165', 'TCF7L2', 'SP5', 'TRPS1', 'ID3', 'AEBP2', 'TCF7L1', 'MIER1', 'KLF6', 'PLAGL1', 'ZSCAN10', 'ZNF652', 'ZFP36L2', 'BCL11A', 'TOX', 'HESX1', 'KLF10', 'ZIC5', 'BBX', 'RNF138', 'BAZ2B', 'ZBTB2', 'ETV5', 'SP6', 'TULP4', 'ZNF471', 'ARID4B', 'SNAI2', 'ZNF483', 'ZKSCAN1', 'ETV1', 'TMF1', 'HIF3A', 'SALL2', 'SHOX', 'SALL1', 'ZNF587', 'ZFP62', 'TUB', 'ZFP14']
+: ['GATA6', 'NANOG', 'T', 'EOMES', 'ID2', 'PRDM1', 'ID1', 'ZNF516', 'SHOX2', 'TBX3', 'GATA4', 'OTX2', 'HAND1', 'NFIB', 'SOX2', 'MSX1', 'KLF8', 'GRHL2', 'ZNF521', 'BHLHE40', 'TFAP2A', 'GATA3', 'ZEB2', 'BNC2', 'KAT7', 'NFE2L3', 'ZEB1', 'FOXF1', 'PITX2', 'HOXB3', 'ID4', 'ZNF165', 'TCF7L2', 'POU5F1', 'SP5', 'ZIC3', 'TRPS1', 'ID3', 'AEBP2', 'CDX1', 'TCF7L1', 'MIER1', 'KLF6', 'MYCN', 'SMAD2', 'PLAGL1', 'ZSCAN10', 'ZNF652', 'HOXB6', 'MSX2', 'SOX5', 'ZFP36L2', 'LEF1', 'BCL11A', 'HBP1', 'IRX3', 'MEIS2', 'ZFX', 'TERF1', 'TOX', 'FOXH1', 'HESX1', 'SOX11', 'KLF10', 'ZIC5', 'BBX', 'RNF138', 'SATB1', 'BAZ2B', 'ELK3', 'ZBTB2', 'ETV5', 'SP6', 'ZFP42', 'TULP4', 'ZNF471', 'ARID4B', 'SNAI2', 'ZNF483', 'MAF', 'ETV6', 'ZKSCAN1', 'ETV1', 'TMF1', 'HIF3A', 'SALL2', 'SHOX', 'SALL1', 'SMAD7', 'ZNF587', 'SOX17', 'ZFP62', 'SRF', 'JUND', 'TUB', 'ZFP14', 'ARID3A', 'CEBPZ', 'E2F4', 'TCF7']
+: ['ZFX', 'NFE2L3', 'CDX1', 'SMAD7', 'JUND', 'SMAD2', 'PITX2', 'HAND1', 'BHLHE40', 'SOX2', 'OTX2', 'GATA4', 'SOX5', 'MYCN', 'NANOG', 'TFAP2A', 'SOX11', 'MEIS2', 'SOX17', 'EOMES', 'ZFP42', 'FOXF1', 'CEBPZ', 'MSX2', 'IRX3', 'ZIC3', 'TCF7', 'SRF', 'HOXB3', 'HOXB6', 'SHOX2', 'POU5F1', 'T', 'SATB1', 'MSX1', 'GATA6', 'LEF1', 'FOXH1', 'ZEB1', 'GATA3', 'ARID3A', 'NFIB', 'E2F4', 'ETV6', 'HBP1', 'ELK3', 'TERF1', 'PRDM1', 'MAF']
+: 51
+: (100, 758)
+: (49, 758)
+
+Start writing to file
+
+1. ExpressionData.csv
+#+begin_src ipython :exports both :session scode :results output
+  newExpDF.to_csv('inputs/datasets/human/hESC/ExpressionData.csv',sep=',')
+  print(newExpDF.shape)
+#+end_src
+
+#+RESULTS:
+: (49, 758)
+
+2. PseudoTime.csv
+#+begin_src ipython :exports both :session scode :results output
+PseudoTimeDF = pd.DataFrame()
+PseudoTimeDF.loc[:,'Cell ID'] = cellIDs
+PseudoTimeDF.loc[:,'PseudoTime'] = colDF['ptime']
+PseudoTimeDF.loc[:,'Time'] = colDF['etime']
+
+PseudoTimeDF.to_csv('inputs/datasets/human/hESC/PseudoTime.csv',sep=',',index=False)
+#+end_src
+
+#+RESULTS:
+
+3. refNetwork.csv
+#+begin_src ipython :exports both :session scode :results output
+refNetDF = pd.DataFrame()
+refNetDF.loc[:,'Gene1'] = refDF['Regulator']
+refNetDF.loc[:,'Gene2'] = refDF['Target']
+refNetDF.loc[:,'Type'] = ['+' for _ in range(len(refDF['Target']))]
+
+refNetDF.to_csv('inputs/datasets/human/hESC/refNetwork.csv',sep=',',index=False)
+#+end_src
+
+#+RESULTS:
+
+** DONE mES-PE - Hayashi, 2018
+   CLOSED: [2019-04-25 Thu 20:14]
+dataset: [[file:~/Documents/Software/SCODE/data][file:~/Documents/Software/SCODE/data]]
+Notes: 
+There are two time files and two expression files, one for training and one for testing.
+Here, we will combine both files
+- The time.txt file only has two columns, experimental time and pseudotime.
+Append test to train. 
+
+First load the transcription factor file, the reference network, and get the 
+TFs of interest
+#+begin_src ipython :exports both :session scode :results output
+row_names = 'data/tf.txt'
+mESPE_groundtruth = 'data/reference_TFTF_network.txt'
+rowDF = pd.read_csv(repopath + row_names,sep='\t', header=None,index_col=False)
+rows = rowDF.values.flatten()
+refDF = pd.read_csv(repopath + mESPE_groundtruth, sep='\t',header=None,index_col=False)
+refDF.columns = ['Target','Regulator','w1','w2']
+TFs = list(set(refDF[['Target','Regulator']].values.flatten()))
+print(len(TFs))
+#+end_src
+
+#+RESULTS:
+: 47
+
+Next, get all the experiment names/timepoint from time_train and time_test
+in order to construct the cellIDs
+
+#+begin_src ipython :exports both :session scode :results output
+col_train = 'data/time_train.txt'
+col_test = 'data/time_test.txt'
+
+colDFTrain = pd.read_csv(repopath + col_train, sep='\t',header=None,index_col=False)
+colDFTest = pd.read_csv(repopath + col_test, sep='\t',header=None,index_col=False)
+
+colDF = colDFTrain.append(colDFTest)
+
+colDF.columns = ['etime','ptime']
+#+end_src
+
+#+RESULTS:
+
+Construct unique cell ids
+#+begin_src ipython :exports both :session scode :results output
+  # Generate unique cell IDs from colDF
+  cellIDs = []
+  unique_experiments = set(colDF['etime'].values)
+  print(unique_experiments)
+  expmapper = {e:{'name':'E' + str(i),'c':0} for i,e in enumerate(unique_experiments)}
+  for i,row in colDF.iterrows():
+      cellIDs.append(expmapper[row['etime']]['name'] + '_' +str(int(row['etime'])) +'_' + str(expmapper[row['etime']]['c']) )
+      expmapper[row['etime']]['c'] += 1
+
+  print(len(set(cellIDs)))
+#+end_src
+
+#+RESULTS:
+: set([0, 24, 12, 72, 48])
+: 456
+
+Now read the two experimental datasets, train and test, and 
+append them into a single dataframe
+#+begin_src ipython :exports both :session scode :results output
+  exp_train = 'data/exp_train.txt'
+  exp_test = 'data/exp_test.txt'
+  expDF_train = pd.read_csv(repopath + exp_train, sep='\t',header=None,index_col=False)
+  expDF_test = pd.read_csv(repopath + exp_test, sep='\t',header=None,index_col=False)
+  mESPEExpDF = pd.concat([expDF_train,expDF_test], axis=1)
+  mESPEExpDF.index = pd.Index(rows)
+  mESPEExpDF.columns = cellIDs
+#+end_src
+
+#+RESULTS:
+
+#+begin_src ipython :exports both :session scode :results output
+allTFs = list(rows)
+allTFs = [t.replace('\n','').upper() for t in allTFs]
+mESPEExpDF.index = pd.Index(allTFs)
+dropTFs = [t.upper() for t in allTFs if t.upper() not in TFs]
+print(dropTFs)
+print(allTFs)
+print(TFs)
+print(len(dropTFs))
+print(mESPEExpDF.shape)
+newExpDF = mESPEExpDF.drop(dropTFs, axis = 'rows')
+print(newExpDF.shape)
+
+#+end_src
+
+#+RESULTS:
+: ['UTF1', 'KLF2', 'DNMT3A', 'TFCP2L1', 'TCF15', 'HMGA1', 'CREB3L2', 'NFXL1', 'TAX1BP3', 'TET1', 'JARID2', 'PEG3', 'ID2', 'KDM5B', 'SNAI1', 'KLF6', 'BMP2', 'CREB3', 'CARHSP1', 'ZBTB10', 'DNMT3B', 'RERE', 'MSC', 'ZFP57', 'ZFP710', 'BCL3', 'HOPX', 'ID1', 'L3MBTL3', 'KLF3', 'DNMT3L', 'KLF10', 'TBX3', 'TEAD4', 'WHSC1', 'MTF2', 'ID3', 'ZFP428', 'PURB', 'PHB', 'ZC3H7A', 'TET2', 'SATB2', 'ZFP296', 'AFF1', 'HNRNPK', 'ZFP532', 'ZBTB44', 'BMYC', 'POU4F2', 'TFEB', 'SALL4', 'ZFP462']
+: ['SOX2', 'ESRRB', 'UTF1', 'EPAS1', 'FOXQ1', 'KLF2', 'GATA4', 'SOX17', 'NR0B1', 'ZFP42', 'POU5F1', 'DNMT3A', 'TFCP2L1', 'TCF15', 'ELF3', 'NANOG', 'HMGA1', 'ETV5', 'CREB3L2', 'FOXH1', 'NFXL1', 'SOX7', 'TAX1BP3', 'TET1', 'JARID2', 'PEG3', 'ID2', 'RBPJ', 'KDM5B', 'EGR1', 'PARP1', 'BHLHE40', 'RUNX1', 'FOXA2', 'SNAI1', 'KLF6', 'BMP2', 'CREB3', 'CARHSP1', 'TGIF1', 'SIX1', 'RARG', 'ZBTB10', 'XBP1', 'ZFHX3', 'DNMT3B', 'RERE', 'MSC', 'TRP53', 'ZFP57', 'ZFP710', 'MYCN', 'BCL3', 'GATA6', 'HOPX', 'ID1', 'HNF1B', 'L3MBTL3', 'KLF3', 'DNMT3L', 'SMAD7', 'KLF10', 'TBX3', 'GLI1', 'FOXD3', 'ETV4', 'MYBL2', 'TEAD4', 'NFIL3', 'HMGA2', 'GLI2', 'MSX2', 'WHSC1', 'KLF4', 'MTF2', 'RHOX6', 'ID3', 'ZFP428', 'REST', 'PURB', 'PHB', 'ZC3H7A', 'ERF', 'TET2', 'SATB2', 'ZFP296', 'AFF1', 'HNRNPK', 'TCF7L2', 'ZFP532', 'ZBTB44', 'ELF2', 'ETS1', 'JUN', 'BMYC', 'POU4F2', 'TFEB', 'DDIT3', 'SALL4', 'ZFP462']
+: ['SMAD7', 'ZFHX3', 'ERF', 'SOX2', 'ELF3', 'ELF2', 'KLF4', 'ETS1', 'XBP1', 'MYCN', 'RUNX1', 'NANOG', 'RARG', 'BHLHE40', 'RBPJ', 'EGR1', 'JUN', 'SIX1', 'SOX7', 'GLI2', 'GLI1', 'RHOX6', 'NFIL3', 'MSX2', 'FOXQ1', 'DDIT3', 'ESRRB', 'TRP53', 'HMGA2', 'MYBL2', 'PARP1', 'REST', 'FOXD3', 'POU5F1', 'GATA6', 'GATA4', 'FOXH1', 'EPAS1', 'ETV5', 'ETV4', 'SOX17', 'ZFP42', 'TCF7L2', 'FOXA2', 'HNF1B', 'NR0B1', 'TGIF1']
+: 53
+: (100, 456)
+: (47, 456)
+
+Start writing to file
+
+1. ExpressionData.csv
+#+begin_src ipython :exports both :session scode :results output
+  newExpDF.to_csv('inputs/datasets/mouse/mES-PE/ExpressionData.csv',sep=',')
+  print(newExpDF.shape)
+#+end_src
+
+#+RESULTS:
+: (47, 456)
+
+2. PseudoTime.csv
+#+begin_src ipython :exports both :session scode :results output
+PseudoTimeDF = pd.DataFrame()
+print(cellIDs)
+PseudoTimeDF.loc[:,'Cell ID'] = cellIDs
+PseudoTimeDF.loc[:,'PseudoTime'] = colDF['ptime'].values
+PseudoTimeDF.loc[:,'Time'] = colDF['etime'].values
+
+PseudoTimeDF.to_csv('inputs/datasets/mouse/mES-PE/PseudoTime.csv',sep=',',index=False)
+#+end_src
+
+#+RESULTS:
+: ['E0_0_0', 'E0_0_1', 'E0_0_2', 'E0_0_3', 'E0_0_4', 'E0_0_5', 'E0_0_6', 'E0_0_7', 'E0_0_8', 'E0_0_9', 'E0_0_10', 'E0_0_11', 'E0_0_12', 'E0_0_13', 'E0_0_14', 'E0_0_15', 'E0_0_16', 'E0_0_17', 'E0_0_18', 'E0_0_19', 'E0_0_20', 'E0_0_21', 'E0_0_22', 'E0_0_23', 'E0_0_24', 'E0_0_25', 'E0_0_26', 'E0_0_27', 'E0_0_28', 'E0_0_29', 'E0_0_30', 'E0_0_31', 'E0_0_32', 'E0_0_33', 'E0_0_34', 'E0_0_35', 'E0_0_36', 'E0_0_37', 'E0_0_38', 'E0_0_39', 'E0_0_40', 'E0_0_41', 'E0_0_42', 'E0_0_43', 'E0_0_44', 'E0_0_45', 'E0_0_46', 'E0_0_47', 'E0_0_48', 'E0_0_49', 'E0_0_50', 'E0_0_51', 'E0_0_52', 'E0_0_53', 'E0_0_54', 'E0_0_55', 'E0_0_56', 'E0_0_57', 'E0_0_58', 'E0_0_59', 'E0_0_60', 'E0_0_61', 'E0_0_62', 'E0_0_63', 'E0_0_64', 'E0_0_65', 'E0_0_66', 'E0_0_67', 'E0_0_68', 'E0_0_69', 'E2_12_0', 'E2_12_1', 'E2_12_2', 'E2_12_3', 'E2_12_4', 'E2_12_5', 'E2_12_6', 'E2_12_7', 'E2_12_8', 'E2_12_9', 'E2_12_10', 'E2_12_11', 'E2_12_12', 'E2_12_13', 'E2_12_14', 'E2_12_15', 'E2_12_16', 'E2_12_17', 'E2_12_18', 'E2_12_19', 'E2_12_20', 'E2_12_21', 'E2_12_22', 'E2_12_23', 'E2_12_24', 'E2_12_25', 'E2_12_26', 'E2_12_27', 'E2_12_28', 'E2_12_29', 'E2_12_30', 'E2_12_31', 'E2_12_32', 'E2_12_33', 'E2_12_34', 'E2_12_35', 'E2_12_36', 'E2_12_37', 'E2_12_38', 'E2_12_39', 'E2_12_40', 'E2_12_41', 'E2_12_42', 'E2_12_43', 'E2_12_44', 'E2_12_45', 'E2_12_46', 'E2_12_47', 'E2_12_48', 'E2_12_49', 'E2_12_50', 'E2_12_51', 'E2_12_52', 'E2_12_53', 'E2_12_54', 'E2_12_55', 'E2_12_56', 'E2_12_57', 'E2_12_58', 'E2_12_59', 'E2_12_60', 'E2_12_61', 'E2_12_62', 'E2_12_63', 'E2_12_64', 'E2_12_65', 'E1_24_0', 'E1_24_1', 'E1_24_2', 'E1_24_3', 'E1_24_4', 'E1_24_5', 'E1_24_6', 'E1_24_7', 'E1_24_8', 'E1_24_9', 'E1_24_10', 'E1_24_11', 'E1_24_12', 'E1_24_13', 'E1_24_14', 'E1_24_15', 'E1_24_16', 'E1_24_17', 'E1_24_18', 'E1_24_19', 'E1_24_20', 'E1_24_21', 'E1_24_22', 'E1_24_23', 'E1_24_24', 'E1_24_25', 'E1_24_26', 'E1_24_27', 'E1_24_28', 'E1_24_29', 'E1_24_30', 'E1_24_31', 'E1_24_32', 'E1_24_33', 'E1_24_34', 'E1_24_35', 'E1_24_36', 'E1_24_37', 'E1_24_38', 'E1_24_39', 'E1_24_40', 'E1_24_41', 'E1_24_42', 'E1_24_43', 'E1_24_44', 'E1_24_45', 'E1_24_46', 'E1_24_47', 'E1_24_48', 'E1_24_49', 'E1_24_50', 'E1_24_51', 'E1_24_52', 'E1_24_53', 'E1_24_54', 'E1_24_55', 'E1_24_56', 'E1_24_57', 'E1_24_58', 'E1_24_59', 'E1_24_60', 'E1_24_61', 'E1_24_62', 'E1_24_63', 'E1_24_64', 'E1_24_65', 'E1_24_66', 'E1_24_67', 'E1_24_68', 'E1_24_69', 'E4_48_0', 'E4_48_1', 'E4_48_2', 'E4_48_3', 'E4_48_4', 'E4_48_5', 'E4_48_6', 'E4_48_7', 'E4_48_8', 'E4_48_9', 'E4_48_10', 'E4_48_11', 'E4_48_12', 'E4_48_13', 'E4_48_14', 'E4_48_15', 'E4_48_16', 'E4_48_17', 'E4_48_18', 'E4_48_19', 'E4_48_20', 'E4_48_21', 'E4_48_22', 'E4_48_23', 'E4_48_24', 'E4_48_25', 'E4_48_26', 'E4_48_27', 'E4_48_28', 'E4_48_29', 'E4_48_30', 'E4_48_31', 'E4_48_32', 'E4_48_33', 'E4_48_34', 'E4_48_35', 'E4_48_36', 'E4_48_37', 'E4_48_38', 'E4_48_39', 'E4_48_40', 'E4_48_41', 'E4_48_42', 'E4_48_43', 'E4_48_44', 'E4_48_45', 'E4_48_46', 'E4_48_47', 'E4_48_48', 'E4_48_49', 'E4_48_50', 'E4_48_51', 'E4_48_52', 'E4_48_53', 'E4_48_54', 'E4_48_55', 'E4_48_56', 'E4_48_57', 'E4_48_58', 'E4_48_59', 'E4_48_60', 'E4_48_61', 'E4_48_62', 'E4_48_63', 'E4_48_64', 'E4_48_65', 'E4_48_66', 'E4_48_67', 'E4_48_68', 'E4_48_69', 'E4_48_70', 'E4_48_71', 'E4_48_72', 'E4_48_73', 'E3_72_0', 'E3_72_1', 'E3_72_2', 'E3_72_3', 'E3_72_4', 'E3_72_5', 'E3_72_6', 'E3_72_7', 'E3_72_8', 'E3_72_9', 'E3_72_10', 'E3_72_11', 'E3_72_12', 'E3_72_13', 'E3_72_14', 'E3_72_15', 'E3_72_16', 'E3_72_17', 'E3_72_18', 'E3_72_19', 'E3_72_20', 'E3_72_21', 'E3_72_22', 'E3_72_23', 'E3_72_24', 'E3_72_25', 'E3_72_26', 'E3_72_27', 'E3_72_28', 'E3_72_29', 'E3_72_30', 'E3_72_31', 'E3_72_32', 'E3_72_33', 'E3_72_34', 'E3_72_35', 'E3_72_36', 'E3_72_37', 'E3_72_38', 'E3_72_39', 'E3_72_40', 'E3_72_41', 'E3_72_42', 'E3_72_43', 'E3_72_44', 'E3_72_45', 'E3_72_46', 'E3_72_47', 'E3_72_48', 'E3_72_49', 'E3_72_50', 'E3_72_51', 'E3_72_52', 'E3_72_53', 'E3_72_54', 'E3_72_55', 'E3_72_56', 'E3_72_57', 'E3_72_58', 'E3_72_59', 'E3_72_60', 'E3_72_61', 'E3_72_62', 'E3_72_63', 'E3_72_64', 'E3_72_65', 'E3_72_66', 'E3_72_67', 'E3_72_68', 'E3_72_69', 'E3_72_70', 'E3_72_71', 'E3_72_72', 'E3_72_73', 'E3_72_74', 'E3_72_75', 'E0_0_70', 'E0_0_71', 'E0_0_72', 'E0_0_73', 'E0_0_74', 'E0_0_75', 'E0_0_76', 'E0_0_77', 'E0_0_78', 'E0_0_79', 'E0_0_80', 'E0_0_81', 'E0_0_82', 'E0_0_83', 'E0_0_84', 'E0_0_85', 'E0_0_86', 'E0_0_87', 'E0_0_88', 'E0_0_89', 'E0_0_90', 'E0_0_91', 'E2_12_66', 'E2_12_67', 'E2_12_68', 'E2_12_69', 'E2_12_70', 'E2_12_71', 'E2_12_72', 'E2_12_73', 'E2_12_74', 'E2_12_75', 'E2_12_76', 'E2_12_77', 'E2_12_78', 'E2_12_79', 'E2_12_80', 'E2_12_81', 'E2_12_82', 'E2_12_83', 'E2_12_84', 'E2_12_85', 'E2_12_86', 'E2_12_87', 'E2_12_88', 'E2_12_89', 'E2_12_90', 'E1_24_70', 'E1_24_71', 'E1_24_72', 'E1_24_73', 'E1_24_74', 'E1_24_75', 'E1_24_76', 'E1_24_77', 'E1_24_78', 'E1_24_79', 'E1_24_80', 'E1_24_81', 'E1_24_82', 'E1_24_83', 'E1_24_84', 'E1_24_85', 'E1_24_86', 'E1_24_87', 'E1_24_88', 'E1_24_89', 'E1_24_90', 'E1_24_91', 'E1_24_92', 'E4_48_74', 'E4_48_75', 'E4_48_76', 'E4_48_77', 'E4_48_78', 'E4_48_79', 'E4_48_80', 'E4_48_81', 'E4_48_82', 'E4_48_83', 'E4_48_84', 'E4_48_85', 'E4_48_86', 'E3_72_76', 'E3_72_77', 'E3_72_78', 'E3_72_79', 'E3_72_80', 'E3_72_81', 'E3_72_82', 'E3_72_83', 'E3_72_84', 'E3_72_85', 'E3_72_86', 'E3_72_87', 'E3_72_88', 'E3_72_89', 'E3_72_90', 'E3_72_91', 'E3_72_92']
+
+3. refNetwork.csv
+#+begin_src ipython :exports both :session scode :results output
+refNetDF = pd.DataFrame()
+refNetDF.loc[:,'Gene1'] = refDF['Regulator'].values
+refNetDF.loc[:,'Gene2'] = refDF['Target'].values
+refNetDF.loc[:,'Type'] = ['+' for _ in range(len(refDF['Target']))]
+
+refNetDF.to_csv('inputs/datasets/mouse/mES-PE/refNetwork.csv',sep=',',index=False)
+#+end_src
+
+#+RESULTS:
+
+* DONE SINCERITIES
+  CLOSED: [2019-04-24 Wed 15:39]
+  - Note taken on [2019-04-24 Wed 15:39] \\
+    Completed by Jeff
+    - Find example jupyter notebook [[file:src/parse-inputs/THP1.ipynb][here]]
+    - Jeff got this data from the SINCERITIES github repo, NOT
+      the original Kouno publication. 
+Data: [[file:./inputs/datasets/human/THP1][file:./inputs/datasets/human/THP1]]
